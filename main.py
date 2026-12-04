@@ -9,16 +9,19 @@ W1,W2,W3=_st((1,)),_st((-1,)),_st((1,-1))
 M=1e7;BUD=26000;N=[0];TT={};TB=[0];CB=[0,0,3,6,6,3,0,0]
 def pv(v,s):
  r,c=R[s];t=7-abs(2*r-7)-abs(2*c-7)
- if v==1:return 100+7*r+CB[c]+(5 if r==0 else 0)
- if v==3:return -100-7*(7-r)-CB[c]-(5 if r==7 else 0)
+ if v==1:return 100+7*r+CB[c]+12*(r==0)+(r>4)*(r-4)*6
+ if v==3:return -100-7*(7-r)-CB[c]-12*(r==7)-(r<3)*(3-r)*6
  return 300+2*t if v==2 else -300-2*t
 PV=[[pv(v,s)for s in range(32)]for v in range(5)]
 def ev(B):
- s=sum(PV[v][i] for i,v in enumerate(B) if v);return s+s*(B.count(0)-8)//48
+ s=sum(PV[v][i] for i,v in enumerate(B) if v)
+ for i,v in enumerate(B):
+  if v%2 and any(B[n]and(B[n]-v)%4>1 and any(m==i and not B[a] for m,a in J[n])for n in W3[i]):s+=(v-2)*14
+ return s+s*(B.count(0)-8)//48
 def caps(B,s,v,path,out):
  for a,l in J[s]:
   if B[l]==0 and B[a]and(B[a]<3)!=(v<3)and(v%2==0 or(l>s)==(v==1)):
-   w=B[a];cr=v%2 and R[l][0]==(7 if v==1 else 0)
+   w=B[a];cr=v%2 and R[l][0]==7*(v==1)
    B[a]=0;B[s]=0;B[l]=v+1 if cr else v;path.append(l)
    if cr:out.append(tuple(path))
    else:
@@ -40,7 +43,7 @@ def ap(B,mv):
   r0,c0=R[s];r1,c1=R[t]
   if abs(r1-r0)==2:B[I[((r0+r1)//2,(c0+c1)//2)]]=0;cp=True
   s=t
- if v%2 and R[s][0]==(7 if v==1 else 0):v+=1
+ if v%2 and R[s][0]==7*(v==1):v+=1
  B[s]=v;return B,cp
 def ok_(B,m):
  s=0
@@ -53,7 +56,7 @@ def Q(B,sd,hc,a,b,p):
  N[0]+=1
  ms,ic=gen(B,sd)
  if not ms:return -M+p
- if not ic or N[0]>2*BUD:return ev(B)if sd==0 else -ev(B)
+ if not ic or N[0]>2*BUD:return ev(B)*(1-2*sd)
  ms.sort(key=lambda m:-ok_(B,m))
  best=-M
  for m in ms:
@@ -93,7 +96,7 @@ def root(B,sd,hc=0):
  global BUD
  ms,ic=gen(B,sd)
  if len(ms)<=1:return ms[0]if ms else None
- BUD=26000 if TB[0]<1.3e7 else 11000 if TB[0]<2e7 else 5000
+ BUD=26000-(TB[0]>1.3e7)*15000-(TB[0]>2e7)*6000
  N[0]=0;bm=ms[0]
  for d in range(1,32):
   a=-M;cb=bm;done=True
@@ -106,11 +109,10 @@ def root(B,sd,hc=0):
   if N[0]>BUD:break
  TB[0]+=N[0]
  return bm
-def nm(s):return chr(103-2*(s%4)+(s//4&1))+str(s//4+1)
-def mstr(m):return "".join(nm(s) for s in m)
+def mstr(m):return "".join(chr(103-2*(s%4)+(s//4&1))+str(s//4+1)for s in m)
 def rq(u,o=None):
  try:
-  q=Request(u,data=json.dumps(o).encode()if o is not None else None,headers={"Content-Type":"application/json"})
+  q=Request(u,data=json.dumps(o).encode(),headers={"Content-Type":"application/json"})
   with urlopen(q,timeout=30)as f:return json.loads(f.read()or b"0")
  except Exception:return None
 def play(env):
@@ -120,12 +122,13 @@ def play(env):
   if st.get("status")=="done":return
   while st and st.get("status")=="your_move":
    p=st["position"].split();B=[0]*32
-   for o,ch in enumerate(p[0]):B[o//4*4+3-o%4]=".bBwW".find(ch)
-   m=root(B,0 if p[1]=="b" else 1,int(p[2]))
+   for o,ch in enumerate(p[0]):B[o-2*(o%4)+3]=".bBwW".find(ch)
+   m=root(B,p[1]!="b",int(p[2]))
    ms=mstr(m)if m else""
-   if ms not in st["legal_moves"]:ms=st["legal_moves"][0]
+   lm=st["legal_moves"]
+   if ms not in lm:ms=lm[0]
    st=rq(env+"/move",{"game":st["game"],"move":ms})
    if not st:st=rq(env+"/game",{})
 if __name__=="__main__":
- env=os.environ.get("MAKEFUN_ENV_URL","")
+ env=os.getenv("MAKEFUN_ENV_URL","")
  if env:play(env)
